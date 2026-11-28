@@ -468,7 +468,7 @@ function H.boot(opts)
 
   local ns = {}
   for _, file in ipairs(opts.files or files) do
-    local chunk = assert(loadfile(ADDON_DIR .. file))
+    local chunk = assert(loadfile(ADDON_DIR .. file:gsub("\\", "/")))  -- (the TOC uses Windows separators)
     chunk("VulcanDuoQuest", ns)
   end
   -- Tests reach into the addon through c.ns; calling a function through it

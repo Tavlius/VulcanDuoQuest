@@ -40,13 +40,62 @@ local function SavedPickups(key)
   if type(saved) ~= "table" then return {}, {}, {} end
   local keep = saved[key]
   if type(keep) ~= "table" or type(keep.seenAt) ~= "table" or type(keep.near) ~= "table" then
-    local n = 0
+    -- Prune to the bound deterministically: unprotected
+    -- partners go oldest-first (by when we last heard from
+    -- them; never-heard counts as oldest, ties by key), so
+    -- the survivors never depend on pairs() order -- the old
+    -- counter deleted whichever keys the iteration happened
+    -- to reach last, which could drop a daily partner and
+    -- keep a one-time one. Protected: current partners, the
+    -- usual partner, the partner picked by name.
+    local focus = type(ns.DB.focus) == "string" and ns.DB.focus:lower()
+    -- Current group members are protected even before their
+    -- first message reaches us: a member who hasn't spoken
+    -- yet is not in ns.partners, and pruning on a partner's
+    -- arrival must not delete a present member's saved
+    -- pickups before they have had the chance to say hello.
+    local inGroup, rosterKnown = {}, false
+    if DuoCore.GroupMembers then
+      local members, complete = DuoCore.GroupMembers()
+      if complete and type(members) == "table" then
+        rosterKnown = true
+        for _, m in ipairs(members) do if m.key then inGroup[m.key] = true end end
+      end
+    else
+      -- No roster function at all (a DuoCore older than the
+      -- one this file ships with): membership is not
+      -- "uncertain", it is simply unavailable -- prune on
+      -- the remaining protections rather than never.
+      rosterKnown = true
+    end
+    local function protected(k)
+      if ns.partners[k] or inGroup[k] or k == ns.DB.lastPartner then return true end
+      return focus and (k:lower() == focus or DuoCore.Display(k):lower() == focus) or false
+    end
+    local keys, nProtected = {}, 0
     for k in pairs(saved) do
-      n = n + 1
-      local focus = type(ns.DB.focus) == "string" and ns.DB.focus:lower()
-      local chosen = focus and (k:lower() == focus or DuoCore.Display(k):lower() == focus)
-      if n >= KEEP_PARTNERS and not ns.partners[k] and k ~= ns.DB.lastPartner and not chosen then
+      keys[#keys + 1] = k
+      if protected(k) then nProtected = nProtected + 1 end
+    end
+    local total = #keys
+    local candidates = {}
+    for _, k in ipairs(keys) do if not protected(k) then candidates[#candidates + 1] = k end end
+    table.sort(candidates, function(a, b)
+      local atA = type(saved[a]) == "table" and saved[a].at or 0
+      local atB = type(saved[b]) == "table" and saved[b].at or 0
+      if atA ~= atB then return atA < atB end
+      return a < b
+    end)
+    -- An unreadable roster (a member's name is a secret
+    -- value right now) means membership itself is uncertain:
+    -- defer pruning entirely rather than delete on a guess.
+    -- SavedPickups runs again at the next partner creation,
+    -- so the bound is enforced at the next readable moment.
+    if rosterKnown then
+      for _, k in ipairs(candidates) do
+        if total <= KEEP_PARTNERS + nProtected then break end
         saved[k] = nil
+        total = total - 1
       end
     end
     keep = { seenAt = {}, near = {} }

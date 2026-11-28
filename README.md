@@ -46,7 +46,7 @@ You get one chat warning, a line in the middle of the screen and a soft sound wh
 - walk away from the hub ("Leaving Goldshire", or "Moving on" from a spot on the open road): 15 seconds out of town and outside every area that's part of this visit. Those are the areas where you rested or handled quests, where your partner picked up a quest within about 60 yards of you, and the area right outside an inn's door.
 - cross into a new zone on foot ("You left Elwynn Forest", a last chance to turn back).
 
-It only lists gaps picked up **since you arrived at this hub, with both of you there**: those are the ones that cost a walk back. Each gap is warned about once (remembered across logins). A warning names up to five quests per line, the ones that cost a walk back first; `/dq status` lists every gap at any time.
+It only lists gaps picked up **since you arrived at this hub, with both of you there** — plus gaps whose age is unknown (a quest that was already there when you met, which may well be one of this hub's) and your own pickups at this hub once your partner is with you: those are the ones that cost a walk back. Each gap is warned about once (remembered across logins). A warning names up to five quests per line, the ones that cost a walk back first; `/dq status` lists every gap at any time.
 
 It never fires while you're dead (a corpse run isn't leaving), during a flight, for a random groupmate without DuoQuest (unless you picked them with `/dq partner`), or from out-of-date data. In combat it waits for the fight to end.
 
@@ -85,6 +85,16 @@ It never fires while you're dead (a corpse run isn't leaving), during a flight, 
 Nothing else is sent: no location, no character details beyond your name (which the game shows anyway), no history. Messages are paced under the client's addon-message limit, wait while the game blocks addon messages (boss encounters), and are retried with growing gaps.
 
 Both of you need a version that speaks the same sync protocol. If your versions differ, you each get a one-time note.
+
+## The suite export
+
+Separate from sync: if you run **SimBench's unified export** (the Vulcan Suite's one export string), DuoQuest contributes one section to it. That section carries:
+
+- your current quest log (titles, levels, objective progress, zones from your log's headers),
+- each partner's **current** quest list — only a partner whose list has arrived this session; a partner who hasn't synced yet isn't included, and
+- pickup times: when your client first saw each of those quests picked up (yours and your partner's). A quest whose pickup age is unknown carries no time.
+
+The section goes nowhere by itself: it rides inside the export string **you** copy out of SimBench and paste where you choose — normally the Vulcan Suite site, which stores pasted exports (that's how its duo views and journals work). SimBench's export options can turn names off; then every name in the section — including names inside quest text — is replaced by a token (P0, P1, …). Partner text arrives already cut to the sync protocol's byte budgets, so a name sliced by that cut is tokenized as a fragment when the field ends at (or a few bytes short of) a budget length; a complete field ending in such a word at or near a budget length is tokenized the same way, by design. DuoQuest records no gear, talents or damage, and its section contains none.
 
 ## Known Forever client issue: saved data
 

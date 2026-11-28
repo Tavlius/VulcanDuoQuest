@@ -10,6 +10,7 @@
 ## SavedVariables: VulcanDuoQuestDB
 ## SavedVariablesPerCharacter: VulcanDuoQuestCharDB
 
+Libs\LibDeflate\LibDeflate.lua
 Util.lua
 DuoCore.lua
 Core.lua
@@ -20,3 +21,5 @@ Warn.lua
 UI.lua
 Commands.lua
 Persist.lua
+Codec.lua
+Unified.lua

@@ -941,6 +941,100 @@ do
   check("saved partners bounded", n <= 6, n)
 end
 
+-- 35b. Pruning is deterministic (Enhancement Cycle 1): the
+--      survivors are the most recently heard-from partners,
+--      never whichever keys pairs() happens to reach last --
+--      and the same ages give the same survivors whatever
+--      order the saved table was built in.
+do
+  local function agedSaved(order)
+    local seen = { partnerSeen = {} }
+    for _, i in ipairs(order) do
+      seen.partnerSeen["Old" .. i] = { seenAt = {}, near = {}, at = i * 100 }
+    end
+    return seen
+  end
+  local function survivors(saved)
+    local a = H.boot({ name = "Tavlius", saved = saved })
+    local d = H.boot({ name = "Dana" })
+    a.login() d.login()
+    a.setGroup({ "Dana" }) d.setGroup({ "Tavlius" })
+    H.run({ a, d }, 40)
+    local out = {}
+    for k in pairs(a.saved().partnerSeen) do out[#out + 1] = k end
+    table.sort(out)
+    return table.concat(out, ",")
+  end
+  local s1 = survivors(agedSaved({ 1, 2, 3, 4, 5, 6, 7, 8 }))
+  local s2 = survivors(agedSaved({ 8, 7, 6, 5, 4, 3, 2, 1 }))
+  check("pruning keeps the most recently heard-from partners", s1 == "Dana,Old5,Old6,Old7,Old8", s1)
+  check("pruning survivors independent of table build order", s2 == s1, s2)
+end
+
+-- 35c. A group member who hasn't spoken yet keeps their
+--      saved pickups when another partner's arrival triggers
+--      pruning (closing-audit finding: ns.partners alone
+--      under-protects; the roster is the truth).
+do
+  local saved = { partnerSeen = { Dana = { seenAt = { [5] = 50 }, near = {}, at = 50 } } }
+  for i = 1, 7 do saved.partnerSeen["Old" .. i] = { seenAt = {}, near = {}, at = i * 100 } end
+  local a = H.boot({ name = "Tavlius", saved = saved })
+  local p = H.boot({ name = "Pete" })
+  a.login() p.login()
+  -- Dana is in Tavlius's group but has no client here: she
+  -- never says hello, so she never enters ns.partners.
+  a.setGroup({ "Dana", "Pete" }) p.setGroup({ "Tavlius" })
+  H.run({ a, p }, 60)
+  check("silent group member's saved pickups survive pruning",
+    a.saved().partnerSeen.Dana ~= nil and a.saved().partnerSeen.Dana.seenAt[5] == 50)
+end
+
+-- 35e. Protected records raise the pruning bound
+--      (Enhancement Cycle 1, closing): with the usual
+--      partner among the saved records, the bound is
+--      KEEP_PARTNERS + 1, so one more unprotected record
+--      survives than the bare bound would keep. (On the
+--      creation path the incoming partner is not yet in
+--      the table, so scenarios without a pre-existing
+--      protected record cannot observe the bound at all --
+--      a mutation to the bare bound survived every other
+--      pruning test until this one.)
+do
+  local saved = { partnerSeen = {}, lastPartner = "Old8" }
+  for i = 1, 8 do saved.partnerSeen["Old" .. i] = { seenAt = {}, near = {}, at = i * 100 } end
+  local a = H.boot({ name = "Tavlius", saved = saved })
+  local d = H.boot({ name = "Dana" })
+  a.login() d.login()
+  a.setGroup({ "Dana" }) d.setGroup({ "Tavlius" })
+  H.run({ a, d }, 40)
+  local out = {}
+  for k in pairs(a.saved().partnerSeen) do out[#out + 1] = k end
+  table.sort(out)
+  check("protected records raise the pruning bound",
+    table.concat(out, ",") == "Dana,Old4,Old5,Old6,Old7,Old8", table.concat(out, ","))
+end
+
+-- 35d. An unreadable roster defers pruning entirely
+--      (closing round 2): while any member's name is a
+--      secret value, membership is uncertain, and nobody's
+--      saved pickups are deleted on a guess.
+do
+  local saved = { partnerSeen = { Dana = { seenAt = { [5] = 50 }, near = {}, at = 50 } } }
+  for i = 1, 7 do saved.partnerSeen["Old" .. i] = { seenAt = {}, near = {}, at = i * 100 } end
+  local a = H.boot({ name = "Tavlius", saved = saved })
+  local p = H.boot({ name = "Pete" })
+  a.login() p.login()
+  a.setGroup({ "Dana", "Pete" }) p.setGroup({ "Tavlius" })
+  a.secrets.members = true
+  a.secretType = "string"
+  H.run({ a, p }, 60)
+  check("pruning deferred while the roster is unreadable",
+    a.ns.partners.Pete ~= nil and a.saved().partnerSeen.Dana ~= nil
+    and a.saved().partnerSeen.Old1 ~= nil,
+    a.ns.partners.Pete and "pete in" or "pete missing")
+  a.secrets.members = nil
+end
+
 -- 36. Mirel logs off in the party and comes back on an alt: the window follows
 --     whoever is online (and goes back to the main when he returns).
 do

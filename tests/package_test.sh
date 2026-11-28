@@ -36,7 +36,11 @@ tr -d '\r' < "$tmp/unz/$NAME/$NAME.toc" > "$toc"
 grep -qx "## Version: $TAG" "$toc" || fail "TOC version not replaced by the tag: $(grep '^## Version' "$toc")"
 grep -qx "## Interface: 16001" "$toc" || fail "TOC interface changed: $(grep '^## Interface' "$toc")"
 grep -rl "@project-version@" "$tmp/unz" >/dev/null 2>&1 && fail "an unreplaced @project-version@ is left in the zip"
-missing=$(sed -n 's/\r$//; /^[^#].*\.\(lua\|xml\)$/p' "$toc" | while read -r f; do [ -f "$tmp/unz/$NAME/$f" ] || echo "$f"; done)
+# (TOC load lines use WoW's backslash separators; translate them to
+# filesystem paths before testing, as the icon check below already does.
+# Without this, the first subdirectory load line -- Libs\LibDeflate,
+# added with the suite codec -- reads as missing on any POSIX system.)
+missing=$(sed -n 's/\r$//; /^[^#].*\.\(lua\|xml\)$/p' "$toc" | while read -r f; do fp=$(printf %s "$f" | tr '\\' '/'); [ -f "$tmp/unz/$NAME/$fp" ] || echo "$f"; done)
 [ -z "$missing" ] || fail "files the TOC loads are missing: $missing"
 for f in LICENSE README.md CHANGELOG.md Bindings.xml; do
   [ -f "$tmp/unz/$NAME/$f" ] || fail "$f missing from the zip"
